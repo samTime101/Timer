@@ -4,34 +4,28 @@ A small, polished countdown website. Pick a date and time, give it a name, and U
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/samTime101/Timer)
 
-## Run it
+## Run it locally
 
-No build step, no dependencies. Either:
+Requires Node.js 18+ (no npm dependencies to install):
 
-- Open `index.html` in a browser, or
-- Serve the folder locally:
+1. Copy `.env.example` to `.env` and set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `SESSION_SECRET`.
+2. Start the server:
 
 ```bash
-python3 -m http.server 4173
-# then visit http://localhost:4173
+npm start
+# Site:  http://localhost:4173
+# Admin: http://localhost:4173/admin
 ```
 
 ## Deploy to Vercel
 
-This is a static site, so Vercel can serve it with no build step.
-
 1. Go to [vercel.com/new](https://vercel.com/new) and import `samTime101/Timer` from GitHub (or use the **Deploy with Vercel** button above).
-2. Leave the defaults as they are — Framework Preset **Other**, no build command, root directory `./`.
-3. Click **Deploy**.
-
-Or deploy from the terminal:
-
-```bash
-npm install -g vercel
-vercel --prod
-```
-
-`vercel.json` already configures the project for Vercel: it disables framework detection, applies security headers (CSP, HSTS, MIME-sniffing, clickjacking and referrer protection) and restricts browser permissions that Until does not use.
+2. Add Environment Variables in **Project Settings → Environment Variables**:
+   - `ADMIN_EMAIL`
+   - `ADMIN_PASSWORD`
+   - `SESSION_SECRET` (any long random string)
+3. For permanent cross-device writes on Vercel, add a free **Upstash Redis / Vercel KV** integration in your Vercel project (it automatically sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`).
+4. Deploy. Open `/admin` to sign in and publish permanent timers (you can also click **Import from this browser** to copy timers saved in `localStorage`).
 
 ## What it does
 

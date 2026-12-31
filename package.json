@@ -1,0 +1,13 @@
+{
+  "name": "until-timer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Until countdown timer with permanent synced data and admin panel",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

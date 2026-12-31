@@ -191,6 +191,36 @@
      Persistence
      ------------------------------------------------------------------------ */
 
+  function normalizeTimerList(list) {
+    const out = [];
+    if (!Array.isArray(list)) return out;
+    const seen = new Set();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' && item.id ? item.id : null;
+      const target = Number(item.target);
+      if (!id || seen.has(id) || !Number.isFinite(target)) continue;
+      seen.add(id);
+
+      const title =
+        typeof item.title === 'string' && item.title.trim()
+          ? item.title.trim().slice(0, 60)
+          : 'Untitled countdown';
+      const createdRaw = Number(item.createdAt);
+      const createdAt =
+        Number.isFinite(createdRaw) && createdRaw > 0
+          ? createdRaw
+          : Math.min(Date.now(), target);
+      const startRaw = Number(item.start);
+      let start =
+        Number.isFinite(startRaw) && startRaw > 0 ? startRaw : createdAt;
+      if (!(start < target)) start = Math.min(createdAt, target - 1);
+      if (!(start < target)) start = target - 1;
+      out.push({ id, title, start, target, createdAt });
+    }
+    return out;
+  }
+
   function loadState() {
     let raw;
     try {
@@ -204,37 +234,58 @@
       const saved = JSON.parse(raw);
       if (!saved || typeof saved !== 'object') return;
 
-      if (Array.isArray(saved.timers)) {
-        const seen = new Set();
-        for (const item of saved.timers) {
-          if (!item || typeof item !== 'object') continue;
-          const id = typeof item.id === 'string' && item.id ? item.id : null;
-          const target = Number(item.target);
-          if (!id || seen.has(id) || !Number.isFinite(target)) continue;
-          seen.add(id);
-
-          const title =
-            typeof item.title === 'string' && item.title.trim()
-              ? item.title.trim().slice(0, 60)
-              : 'Untitled countdown';
-          const createdRaw = Number(item.createdAt);
-          const createdAt =
-            Number.isFinite(createdRaw) && createdRaw > 0
-              ? createdRaw
-              : Math.min(Date.now(), target);
-          const startRaw = Number(item.start);
-          let start =
-            Number.isFinite(startRaw) && startRaw > 0 ? startRaw : createdAt;
-          if (!(start < target)) start = Math.min(createdAt, target - 1);
-          if (!(start < target)) start = target - 1; // last resort for corrupt targets
-          state.timers.push({ id, title, start, target, createdAt });
-        }
-      }
-
+      state.timers = normalizeTimerList(saved.timers);
       if (typeof saved.activeId === 'string') state.activeId = saved.activeId;
       if (typeof saved.sound === 'boolean') state.sound = saved.sound;
     } catch (error) {
       // Corrupt saved data: start fresh rather than breaking the page.
+    }
+  }
+
+  let remoteSyncing = false;
+  let lastRemoteUpdatedAt = 0;
+
+  async function syncFromServer({ force = false } = {}) {
+    if (remoteSyncing || !window.fetch) return;
+    if (window.location.protocol === 'file:') return;
+    remoteSyncing = true;
+    try {
+      const res = await window.fetch('/api/timers', { cache: 'no-store' });
+      if (!res.ok) return;
+      const remote = await res.json();
+      if (!remote || typeof remote !== 'object') return;
+
+      const remoteUpdatedAt = Number(remote.updatedAt) || 0;
+      if (!force && remoteUpdatedAt && remoteUpdatedAt === lastRemoteUpdatedAt) {
+        return;
+      }
+
+      const remoteTimers = normalizeTimerList(remote.timers);
+      // Only overwrite local browser timers if the server has published timers
+      // or has explicitly been saved from the admin panel (updatedAt > 0).
+      if (remoteTimers.length > 0 || remoteUpdatedAt > 0) {
+        const now = Date.now();
+        state.timers = remoteTimers;
+        state.activeId =
+          typeof remote.activeId === 'string' ? remote.activeId : null;
+        if (!state.timers.some((t) => t.id === state.activeId)) {
+          state.activeId = pickDefaultActive(now);
+        }
+        if (typeof remote.sound === 'boolean') state.sound = remote.sound;
+
+        finishedSeen.clear();
+        for (const timer of state.timers) {
+          if (timer.target <= now) finishedSeen.add(timer.id);
+        }
+
+        lastRemoteUpdatedAt = remoteUpdatedAt;
+        saveState();
+        renderAll({ now, animateHero: false });
+      }
+    } catch (error) {
+      // Offline or static-only host: keep using localStorage seamlessly.
+    } finally {
+      remoteSyncing = false;
     }
   }
 
@@ -1314,7 +1365,10 @@
     els.soundToggle.addEventListener('click', handleSoundToggle);
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) tick();
+      if (!document.hidden) {
+        tick();
+        syncFromServer();
+      }
     });
 
     // Browsers only allow audio after a user gesture. Wake the audio context
@@ -1350,6 +1404,7 @@
     renderAll({ now, animateHero: false });
     saveState();
     wireEvents();
+    syncFromServer({ force: true });
 
     initialised = true;
     window.setInterval(tick, 250);
