@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Until is a calm, beautiful countdown timer. Pick a date and time, and it counts down every second. No account, no fuss.">
+  <meta name="description" content="Until is a calm, beautiful countdown timer. Pick a start and end date, count the days from start to finish, and go full screen. No account, no fuss.">
   <meta name="theme-color" content="#F4EFE5">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Until">
-  <meta property="og:title" content="Until — Countdown to the moment">
-  <meta property="og:description" content="A calm, beautiful countdown timer. Pick a date and time and watch it count down live — no account, no fuss.">
+  <meta property="og:title" content="Until — Countdown from start to end">
+  <meta property="og:description" content="A calm, beautiful countdown timer. Pick a start and an end, watch the days count by, and go full screen — no account, no fuss.">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Until — Countdown to the moment">
-  <meta name="twitter:description" content="A calm, beautiful countdown timer. Pick a date and time and watch it count down live — no account, no fuss.">
+  <meta name="twitter:title" content="Until — Countdown from start to end">
+  <meta name="twitter:description" content="A calm, beautiful countdown timer. Pick a start and an end, watch the days count by, and go full screen — no account, no fuss.">
   <title>Until — Countdown to the moment</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,13 +46,20 @@
     <main id="main">
       <section class="hero" data-state="empty" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <p class="eyebrow">
-            <span class="eyebrow__dot" aria-hidden="true"></span>
-            <span id="hero-eyebrow">No timers yet</span>
-          </p>
+          <div class="hero__top">
+            <p class="eyebrow">
+              <span class="eyebrow__dot" aria-hidden="true"></span>
+              <span id="hero-eyebrow">No timers yet</span>
+            </p>
+            <button class="fullscreen-btn" id="fullscreen-toggle" type="button" data-active="false" title="View timer in full screen" hidden>
+              <svg class="fullscreen-btn__enter" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 3.5h-4v4M12.5 3.5h4v4M7.5 16.5h-4v-4M12.5 16.5h4v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg class="fullscreen-btn__exit" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 7.5h4v-4M16.5 7.5h-4v-4M3.5 12.5h4v4M16.5 12.5h-4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span id="fullscreen-label">Full screen</span>
+            </button>
+          </div>
 
           <h1 class="hero__title" id="hero-title" tabindex="-1">What are you <em>counting down to?</em></h1>
-          <p class="hero__sub" id="hero-sub">Give it a date and a time. We’ll keep watch and let you know the moment it arrives.</p>
+          <p class="hero__sub" id="hero-sub">Pick a start and an end. We’ll keep watch and let you know the moment it arrives.</p>
 
           <div class="countdown is-placeholder" id="countdown" role="timer" aria-live="off" aria-label="Time remaining" aria-hidden="true">
             <div class="countdown__unit">
@@ -74,12 +81,22 @@
           </div>
 
           <div class="hero__meta" id="hero-meta" hidden>
-            <div class="progress" id="progress" role="progressbar" aria-label="Time elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress" id="progress" role="progressbar" aria-label="Time elapsed from start to end" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <span class="progress__fill" id="progress-fill"></span>
             </div>
             <div class="hero__meta-row">
-              <span class="hero__elapsed" id="progress-label">0% elapsed</span>
-              <span class="hero__target" id="target-label"></span>
+              <span class="hero__elapsed" id="progress-label">Day 1 of 1 · 0% elapsed</span>
+              <span class="hero__target" id="range-label">
+                <span class="hero__target-part">
+                  <span class="hero__target-key">Starts</span>
+                  <span class="hero__target-date" id="start-label"></span>
+                </span>
+                <span class="hero__target-arrow" aria-hidden="true">→</span>
+                <span class="hero__target-part">
+                  <span class="hero__target-key">Ends</span>
+                  <span class="hero__target-date" id="target-label"></span>
+                </span>
+              </span>
             </div>
           </div>
 
@@ -104,7 +121,7 @@
             </span>
           </div>
 
-          <h2 class="composer__title" id="composer-title">Set a time.<br><em>We’ll do the counting.</em></h2>
+          <h2 class="composer__title" id="composer-title">Set the start.<br><em>We’ll count to the end.</em></h2>
 
           <form class="form" id="timer-form" novalidate>
             <div class="field">
@@ -114,11 +131,22 @@
 
             <div class="field-row">
               <div class="field">
-                <label class="field__label" for="timer-date">Date</label>
+                <label class="field__label" for="timer-start-date">Start date</label>
+                <input class="input input--date" id="timer-start-date" name="start-date" type="date" aria-describedby="form-error">
+              </div>
+              <div class="field">
+                <label class="field__label" for="timer-start-time">Start time</label>
+                <input class="input input--time" id="timer-start-time" name="start-time" type="time" aria-describedby="form-error">
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field__label" for="timer-date">End date</label>
                 <input class="input input--date" id="timer-date" name="date" type="date" required aria-describedby="form-error">
               </div>
               <div class="field">
-                <label class="field__label" for="timer-time">Time</label>
+                <label class="field__label" for="timer-time">End time</label>
                 <input class="input input--time" id="timer-time" name="time" type="time" required aria-describedby="form-error">
               </div>
             </div>

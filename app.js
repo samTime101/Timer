@@ -31,14 +31,19 @@
     progress: $('#progress'),
     progressFill: $('#progress-fill'),
     progressLabel: $('#progress-label'),
+    startLabel: $('#start-label'),
     targetLabel: $('#target-label'),
     emptyCta: $('#empty-cta'),
     nextTimer: $('#next-timer'),
     removeActive: $('#remove-active'),
+    fullscreenToggle: $('#fullscreen-toggle'),
+    fullscreenLabel: $('#fullscreen-label'),
 
     composer: $('#composer'),
     form: $('#timer-form'),
     titleInput: $('#timer-title'),
+    startDateInput: $('#timer-start-date'),
+    startTimeInput: $('#timer-start-time'),
     dateInput: $('#timer-date'),
     timeInput: $('#timer-time'),
     formError: $('#form-error'),
@@ -63,7 +68,7 @@
      ------------------------------------------------------------------------ */
 
   const state = {
-    timers: [], // { id, title, target, createdAt }
+    timers: [], // { id, title, start, target, createdAt }
     activeId: null,
     sound: true,
   };
@@ -72,6 +77,9 @@
   const cardRefs = new Map(); // id -> { clock, finished, focusBtn }
   let heroKey = null;
   let initialised = false;
+  let focusMode = false; // full-screen timer stage
+  let focusScrollY = 0; // page scroll saved across the full-screen stage
+  let startDefaults = { date: '', time: '' };
   let toastTimeout = null;
   let announceTimeout = null;
   let audioCtx = null;
@@ -92,13 +100,12 @@
     second: '2-digit',
     hourCycle: 'h23',
   });
-  const fmtTargetDate = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
+  const fmtRangeDate = new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
-  const fmtTargetTime = new Intl.DateTimeFormat(undefined, {
+  const fmtRangeTime = new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
@@ -110,9 +117,33 @@
     if (element.textContent !== text) element.textContent = text;
   }
 
-  function formatTarget(timestamp) {
+  function formatMoment(timestamp) {
     const date = new Date(timestamp);
-    return `${fmtTargetDate.format(date)} · ${fmtTargetTime.format(date)}`;
+    return `${fmtRangeDate.format(date)} · ${fmtRangeTime.format(date)}`;
+  }
+
+  function isSameLocalDay(a, b) {
+    return (
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate()
+    );
+  }
+
+  /** Compact human range for cards; the hero splits start and end explicitly. */
+  function formatRange(start, target) {
+    const from = new Date(start);
+    const to = new Date(target);
+    if (isSameLocalDay(from, to)) {
+      return `${fmtRangeDate.format(from)} · ${fmtRangeTime.format(from)} → ${fmtRangeTime.format(to)}`;
+    }
+    return `${formatMoment(start)} → ${formatMoment(target)}`;
+  }
+
+  /** Whole local calendar days since the epoch (immune to DST 23/25-hour days). */
+  function localDayNumber(timestamp) {
+    const date = new Date(timestamp);
+    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
   }
 
   function toDateValue(date) {
@@ -187,8 +218,16 @@
               ? item.title.trim().slice(0, 60)
               : 'Untitled countdown';
           const createdRaw = Number(item.createdAt);
-          const createdAt = Number.isFinite(createdRaw) ? createdRaw : Math.min(Date.now(), target);
-          state.timers.push({ id, title, target, createdAt });
+          const createdAt =
+            Number.isFinite(createdRaw) && createdRaw > 0
+              ? createdRaw
+              : Math.min(Date.now(), target);
+          const startRaw = Number(item.start);
+          let start =
+            Number.isFinite(startRaw) && startRaw > 0 ? startRaw : createdAt;
+          if (!(start < target)) start = Math.min(createdAt, target - 1);
+          if (!(start < target)) start = target - 1; // last resort for corrupt targets
+          state.timers.push({ id, title, start, target, createdAt });
         }
       }
 
@@ -264,6 +303,7 @@
     let nextKey;
 
     if (!active) {
+      if (focusMode) leaveFocusMode({ restoreFocus: false });
       nextKey = 'empty';
       els.hero.dataset.state = 'empty';
       setText(els.heroEyebrow, 'No timers yet');
@@ -271,7 +311,7 @@
       els.heroSub.hidden = false;
       setText(
         els.heroSub,
-        'Give it a date and a time. We’ll keep watch and let you know the moment it arrives.'
+        'Pick a start and an end. We’ll keep watch and let you know the moment it arrives.'
       );
 
       els.countdown.hidden = false;
@@ -330,6 +370,8 @@
       updateCountdown(now);
     }
 
+    renderFullscreenButton();
+
     if (animate && heroKey !== null && nextKey !== heroKey && !prefersReducedMotion.matches) {
       animateHeroIn();
     }
@@ -382,19 +424,37 @@
       els.countdown.setAttribute('aria-label', ariaLabel);
     }
 
-    const total = active.target - active.createdAt;
+    const elapsed = now - active.start;
+    const total = active.target - active.start;
     let ratio;
     if (total > 0) {
-      ratio = Math.min(1, Math.max(0, (now - active.createdAt) / total));
+      ratio = Math.min(1, Math.max(0, elapsed / total));
     } else {
       ratio = active.target <= now ? 1 : 0;
     }
 
     const percentage = ratio * 100;
+
+    // "Day X of Y" counts calendar days from the start date through the end
+    // date (inclusive), while the bar and percentage track actual time elapsed.
+    const startDay = localDayNumber(active.start);
+    const endDay = localDayNumber(active.target);
+    const totalDays = Math.max(1, endDay - startDay + 1);
+    const dayNumber = Math.min(
+      totalDays,
+      Math.max(1, localDayNumber(now) - startDay + 1)
+    );
+    const progressText =
+      elapsed < 0
+        ? `Starts in ${formatMini(remainingParts(active.start, now))}`
+        : `Day ${dayNumber} of ${totalDays} · ${Math.floor(percentage + 1e-6)}% elapsed`;
+
     els.progressFill.style.width = `${percentage.toFixed(2)}%`;
     els.progress.setAttribute('aria-valuenow', String(Math.round(percentage)));
-    setText(els.progressLabel, `${Math.floor(percentage + 1e-6)}% elapsed`);
-    setText(els.targetLabel, `Target · ${formatTarget(active.target)}`);
+    els.progress.setAttribute('aria-valuetext', progressText);
+    setText(els.progressLabel, progressText);
+    setText(els.startLabel, formatMoment(active.start));
+    setText(els.targetLabel, formatMoment(active.target));
   }
 
   /* ------------------------------------------------------------------------
@@ -467,7 +527,7 @@
     titleText.textContent = timer.title;
 
     const when = $('.timer-card__when', fragment);
-    when.textContent = formatTarget(timer.target);
+    when.textContent = formatRange(timer.start, timer.target);
 
     const clock = $('.timer-card__clock', fragment);
     clock.textContent = finished ? 'Time’s up' : formatMini(remainingParts(timer.target, now));
@@ -503,11 +563,12 @@
      Adding, selecting, deleting
      ------------------------------------------------------------------------ */
 
-  function createTimer(title, target, { reveal = false } = {}) {
+  function createTimer(title, start, target, { reveal = false } = {}) {
     const now = Date.now();
     const timer = {
       id: makeId(),
       title: title || 'Untitled countdown',
+      start,
       target,
       createdAt: now,
     };
@@ -644,8 +705,19 @@
      Form
      ------------------------------------------------------------------------ */
 
+  const formFields = () => [
+    els.startDateInput,
+    els.startTimeInput,
+    els.dateInput,
+    els.timeInput,
+  ];
+
   function setFormDefaults() {
-    const base = nextHourDate();
+    const now = new Date();
+    const base = nextHourDate(now);
+    startDefaults = { date: toDateValue(now), time: toTimeValue(now) };
+    els.startDateInput.value = startDefaults.date;
+    els.startTimeInput.value = startDefaults.time;
     els.dateInput.value = toDateValue(base);
     els.timeInput.value = toTimeValue(base);
   }
@@ -654,41 +726,23 @@
     if (els.formError.hidden) return;
     els.formError.hidden = true;
     els.formError.textContent = '';
-    els.dateInput.removeAttribute('aria-invalid');
-    els.timeInput.removeAttribute('aria-invalid');
+    for (const field of formFields()) field.removeAttribute('aria-invalid');
   }
 
   function showFormError(message, fields) {
     els.formError.textContent = message;
     els.formError.hidden = false;
-    for (const field of [els.dateInput, els.timeInput]) {
+    for (const field of formFields()) {
       if (fields.includes(field)) field.setAttribute('aria-invalid', 'true');
       else field.removeAttribute('aria-invalid');
     }
   }
 
-  /** Validate the date + time inputs and convert them to an epoch timestamp. */
-  function readTargetFromForm() {
-    const dateValue = els.dateInput.value;
-    const timeValue = els.timeInput.value;
-
-    if (!dateValue || !timeValue) {
-      return {
-        error: 'Add both a date and a time to start the countdown.',
-        fields: [!dateValue ? els.dateInput : els.timeInput],
-        focus: !dateValue ? els.dateInput : els.timeInput,
-      };
-    }
-
+  /** Convert a date input (YYYY-MM-DD) and time input (HH:MM) to an epoch timestamp. */
+  function parseDateTimeInput(dateValue, timeValue) {
     const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
     const timeMatch = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeValue);
-    if (!dateMatch || !timeMatch) {
-      return {
-        error: 'That date and time doesn’t look right. Try picking it again.',
-        fields: [els.dateInput, els.timeInput],
-        focus: els.dateInput,
-      };
-    }
+    if (!dateMatch || !timeMatch) return null;
 
     const year = Number(dateMatch[1]);
     const month = Number(dateMatch[2]);
@@ -706,7 +760,53 @@
       date.getMinutes() === minutes &&
       date.getSeconds() === seconds;
 
-    if (!matches || !Number.isFinite(date.getTime())) {
+    return matches && Number.isFinite(date.getTime()) ? date.getTime() : null;
+  }
+
+  /** Validate the start/end date + time inputs and return both timestamps. */
+  function readRangeFromForm() {
+    const now = Date.now();
+    const endDateValue = els.dateInput.value;
+    const endTimeValue = els.timeInput.value;
+
+    if (!endDateValue || !endTimeValue) {
+      return {
+        error: 'Add both a date and a time to start the countdown.',
+        fields: [!endDateValue ? els.dateInput : els.timeInput],
+        focus: !endDateValue ? els.dateInput : els.timeInput,
+      };
+    }
+
+    const startDateValue = els.startDateInput.value;
+    const startTimeValue = els.startTimeInput.value;
+    let start;
+
+    if (!startDateValue && !startTimeValue) {
+      start = now; // blank start fields mean “begin right now”
+    } else if (!startDateValue || !startTimeValue) {
+      return {
+        error: 'Add both a start date and a time, or leave both blank to start now.',
+        fields: [!startDateValue ? els.startDateInput : els.startTimeInput],
+        focus: !startDateValue ? els.startDateInput : els.startTimeInput,
+      };
+    } else {
+      start = parseDateTimeInput(startDateValue, startTimeValue);
+      if (start === null) {
+        return {
+          error: 'That start date and time doesn’t look right. Try picking it again.',
+          fields: [els.startDateInput, els.startTimeInput],
+          focus: els.startDateInput,
+        };
+      }
+      // An untouched prefilled start means "start now", even if this page has
+      // been sitting open for a while since the defaults were filled in.
+      if (startDateValue === startDefaults.date && startTimeValue === startDefaults.time) {
+        start = now;
+      }
+    }
+
+    const target = parseDateTimeInput(endDateValue, endTimeValue);
+    if (target === null) {
       return {
         error: 'That date and time doesn’t look right. Try picking it again.',
         fields: [els.dateInput, els.timeInput],
@@ -714,8 +814,7 @@
       };
     }
 
-    const target = date.getTime();
-    if (target <= Date.now()) {
+    if (target <= now) {
       return {
         error: 'That moment has already passed — pick a time in the future.',
         fields: [els.dateInput, els.timeInput],
@@ -723,14 +822,22 @@
       };
     }
 
-    return { target };
+    if (start >= target) {
+      return {
+        error: 'The start must be before the end — pick an earlier start or a later end.',
+        fields: [els.startDateInput, els.startTimeInput, els.dateInput, els.timeInput],
+        focus: els.startDateInput,
+      };
+    }
+
+    return { start, target };
   }
 
   function handleSubmit(event) {
     event.preventDefault();
     unlockAudio();
 
-    const result = readTargetFromForm();
+    const result = readRangeFromForm();
     if (result.error) {
       showFormError(result.error, result.fields);
       result.focus.focus();
@@ -741,9 +848,9 @@
     const title =
       els.titleInput.value.trim().replace(/\s+/g, ' ').slice(0, 48) || 'Untitled countdown';
 
-    createTimer(title, result.target);
+    createTimer(title, result.start, result.target);
 
-    // Clear the name but leave a helpful next-hour default in date & time.
+    // Clear the name but leave a helpful fresh range in the date & time fields.
     els.titleInput.value = '';
     setFormDefaults();
   }
@@ -753,24 +860,25 @@
      ------------------------------------------------------------------------ */
 
   function presetFor(name, from = new Date()) {
+    const start = from.getTime();
     switch (name) {
       case '5m':
-        return { title: '5-minute timer', target: from.getTime() + 5 * 60000 };
+        return { title: '5-minute timer', start, target: start + 5 * 60000 };
       case '25m':
-        return { title: '25-minute timer', target: from.getTime() + 25 * 60000 };
+        return { title: '25-minute timer', start, target: start + 25 * 60000 };
       case '1h':
-        return { title: '1-hour timer', target: from.getTime() + 60 * 60000 };
+        return { title: '1-hour timer', start, target: start + 60 * 60000 };
       case 'tomorrow-9': {
         const date = new Date(from);
         date.setDate(date.getDate() + 1);
         date.setHours(9, 0, 0, 0);
-        return { title: 'Tomorrow morning', target: date.getTime() };
+        return { title: 'Tomorrow morning', start, target: date.getTime() };
       }
       case 'week':
-        return { title: 'One week from now', target: from.getTime() + 7 * DAY_MS };
+        return { title: 'One week from now', start, target: start + 7 * DAY_MS };
       case 'new-year': {
         const date = new Date(from.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
-        return { title: 'New Year', target: date.getTime() };
+        return { title: 'New Year', start, target: date.getTime() };
       }
       default:
         return null;
@@ -787,7 +895,7 @@
     unlockAudio();
     const reveal = event.detail > 0; // auto-scroll only for pointer/touch taps
     if (reveal) button.blur();
-    createTimer(preset.title, preset.target, { reveal });
+    createTimer(preset.title, preset.start, preset.target, { reveal });
   }
 
   /* ------------------------------------------------------------------------
@@ -1054,14 +1162,128 @@
   }
 
   /* ------------------------------------------------------------------------
+     Full-screen timer view
+     ------------------------------------------------------------------------ */
+
+  function getNativeFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function renderFullscreenButton() {
+    const hasTimer = Boolean(getActiveTimer());
+    els.fullscreenToggle.hidden = !hasTimer;
+    els.fullscreenToggle.dataset.active = String(focusMode && hasTimer);
+    setText(els.fullscreenLabel, focusMode ? 'Exit full screen' : 'Full screen');
+    els.fullscreenToggle.title = focusMode
+      ? 'Exit full-screen timer (Esc)'
+      : 'View timer in full screen';
+  }
+
+  function exitNativeFullscreen() {
+    const element = getNativeFullscreenElement();
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!element || typeof exit !== 'function') return;
+    try {
+      const result = exit.call(document);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch (error) {
+      // The browser already left full screen.
+    }
+  }
+
+  function restorePageScroll() {
+    const y = focusScrollY;
+    focusScrollY = 0;
+    if (!y) return;
+    try {
+      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    } catch (error) {
+      window.scrollTo(0, y);
+    }
+  }
+
+  function enterFocusMode() {
+    if (focusMode || !getActiveTimer()) return;
+    focusMode = true;
+    focusScrollY = window.scrollY || 0;
+    document.documentElement.classList.add('is-focus-mode');
+    renderFullscreenButton();
+    announce('Full-screen timer on. Press Escape to exit.');
+
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof request !== 'function') return; // the fixed stage still fills the tab
+
+    let result = null;
+    try {
+      result = request.call(root, { navigationUI: 'hide' });
+    } catch (error) {
+      try {
+        result = request.call(root);
+      } catch (fallbackError) {
+        result = null;
+      }
+    }
+
+    if (result && typeof result.then === 'function') {
+      result
+        .then(() => {
+          // Closed before the browser finished entering full screen.
+          if (!focusMode && getNativeFullscreenElement()) exitNativeFullscreen();
+        })
+        .catch(() => {
+          // Fullscreen blocked or unavailable: the fixed stage remains as a fallback.
+        });
+    }
+  }
+
+  /** Tear down the fixed stage, put the page back where it was and reset the button. */
+  function disableFocusStage({ restoreFocus = true } = {}) {
+    if (!focusMode) return false;
+    focusMode = false;
+    document.documentElement.classList.remove('is-focus-mode');
+    renderFullscreenButton();
+    restorePageScroll();
+    if (restoreFocus && !els.fullscreenToggle.hidden) {
+      els.fullscreenToggle.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function leaveFocusMode({ restoreFocus = true } = {}) {
+    if (!disableFocusStage({ restoreFocus })) return;
+    exitNativeFullscreen();
+    announce('Exited full-screen timer.');
+  }
+
+  function handleFullscreenChange() {
+    // Only react when the browser drops full screen on its own (Esc, system
+    // gesture); entering full screen still leaves a fullscreenElement.
+    if (getNativeFullscreenElement() || !focusMode) return;
+    disableFocusStage({ restoreFocus: true });
+    announce('Exited full-screen timer.');
+  }
+
+  function handleFocusModeKeydown(event) {
+    if (event.key === 'Escape' && focusMode && !event.defaultPrevented) leaveFocusMode();
+  }
+
+  /* ------------------------------------------------------------------------
      Event wiring
      ------------------------------------------------------------------------ */
 
   function wireEvents() {
     els.form.addEventListener('submit', handleSubmit);
-    els.dateInput.addEventListener('input', clearFormError);
-    els.timeInput.addEventListener('input', clearFormError);
+    for (const field of formFields()) field.addEventListener('input', clearFormError);
     els.quickGrid.addEventListener('click', handleQuickStart);
+
+    els.fullscreenToggle.addEventListener('click', () => {
+      if (focusMode) leaveFocusMode();
+      else enterFocusMode();
+    });
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('keydown', handleFocusModeKeydown);
 
     els.emptyCta.addEventListener('click', () => {
       window.setTimeout(() => els.titleInput.focus({ preventScroll: true }), 360);
