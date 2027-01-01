@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F4EFE5">
+  <meta name="theme-color" content="#FAFAFA">
   <meta name="robots" content="noindex, nofollow">
-  <title>Until — Admin Panel</title>
+  <title>Until — Admin</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
 </head>
@@ -18,17 +18,16 @@
     <header class="site-header">
       <a class="brand" href="/" aria-label="Until — back to live site">
         <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40" fill="none">
-            <circle cx="20" cy="20" r="19" fill="#15251D"/>
-            <path d="M20 9.5V20l7.2 4.4" stroke="#F6F1E6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="20" cy="20" r="2.2" fill="#F2613A"/>
+          <svg viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" rx="8" fill="#111111"/>
+            <path d="M16 9v7l4.5 3" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span class="brand__word">until<span class="brand__dot">.</span></span>
+        <span class="brand__word">Until</span>
       </a>
 
       <nav class="admin-nav" aria-label="Admin navigation">
-        <a class="admin-link" href="/">View live site</a>
+        <a class="admin-link" href="/">Live site</a>
         <button class="admin-link admin-link--btn" id="logout-btn" type="button" hidden>Sign out</button>
       </nav>
     </header>
@@ -36,19 +35,16 @@
     <main id="admin-main">
       <!-- Loading -->
       <section class="admin-card admin-loading" id="loading-view">
-        <p class="eyebrow eyebrow--ink"><span class="eyebrow__dot" aria-hidden="true"></span>Checking session</p>
-        <h1 class="admin-title">Loading admin panel…</h1>
+        <p class="eyebrow">Checking session</p>
+        <h1 class="admin-title">Loading…</h1>
       </section>
 
       <!-- Login View -->
       <section class="admin-login" id="login-view" hidden>
         <div class="admin-card admin-login__card">
-          <p class="eyebrow eyebrow--ink">
-            <span class="eyebrow__dot" aria-hidden="true"></span>
-            Admin access
-          </p>
-          <h1 class="admin-title">Manage <em>permanent</em> timers.</h1>
-          <p class="admin-sub">Sign in to edit the countdowns shown on every device that visits Until.</p>
+          <p class="eyebrow">Admin</p>
+          <h1 class="admin-title">Sign in</h1>
+          <p class="admin-sub">Manage the countdowns shown across all devices.</p>
 
           <form class="form admin-form" id="login-form" novalidate>
             <div class="field">
@@ -62,12 +58,7 @@
 
             <p class="form-error" id="login-error" role="alert" hidden></p>
 
-            <button class="btn-start" id="login-submit" type="submit">
-              <span>Sign in to admin</span>
-              <span class="btn-start__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" fill="none"><path d="M4 10h11m0 0-4.5-4.5M15 10l-4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-            </button>
+            <button class="btn-start" id="login-submit" type="submit">Sign in</button>
           </form>
         </div>
       </section>
@@ -76,11 +67,8 @@
       <section class="admin-dash" id="dashboard-view" hidden>
         <div class="admin-dash__head">
           <div>
-            <p class="eyebrow eyebrow--ink">
-              <span class="eyebrow__dot" aria-hidden="true"></span>
-              <span id="admin-email-label">Signed in</span>
-            </p>
-            <h1 class="admin-title">Site <em>control panel.</em></h1>
+            <p class="eyebrow" id="admin-email-label">Signed in</p>
+            <h1 class="admin-title">Timers</h1>
           </div>
           <div class="admin-storage" id="storage-badge" data-mode="file">
             <span class="admin-storage__dot" aria-hidden="true"></span>
@@ -89,23 +77,23 @@
         </div>
 
         <div class="admin-banner" id="storage-warning" hidden>
-          <strong>Cloud storage not connected yet:</strong>
-          On Vercel, add <code>KV_REST_API_URL</code> and <code>KV_REST_API_TOKEN</code> (free Upstash Redis / Vercel KV integration) in Project Settings → Environment Variables so changes persist permanently across all devices.
+          <strong>Cloud storage not connected:</strong>
+          On Vercel, add <code>KV_REST_API_URL</code> and <code>KV_REST_API_TOKEN</code> (Upstash Redis / Vercel KV) in Project Settings → Environment Variables so changes persist across all devices.
         </div>
 
         <div class="admin-grid">
           <!-- Editor -->
           <div class="admin-card admin-editor">
             <div class="admin-card__head">
-              <h2 class="admin-card__title" id="editor-title">Add new timer</h2>
-              <button class="text-btn" id="cancel-edit-btn" type="button" hidden>Cancel edit</button>
+              <h2 class="admin-card__title" id="editor-title">Add timer</h2>
+              <button class="text-btn" id="cancel-edit-btn" type="button" hidden>Cancel</button>
             </div>
 
             <form class="form admin-form" id="editor-form" novalidate>
               <input type="hidden" id="edit-id" value="">
 
               <div class="field">
-                <label class="field__label" for="edit-title">Timer title</label>
+                <label class="field__label" for="edit-title">Title</label>
                 <input class="input" id="edit-title" type="text" maxlength="60" placeholder="e.g. Launch day" required>
               </div>
 
@@ -133,31 +121,28 @@
 
               <label class="admin-check">
                 <input id="edit-active" type="checkbox" checked>
-                <span>Set as the active hero countdown for everyone</span>
+                <span>Set as active hero countdown</span>
               </label>
 
               <p class="form-error" id="editor-error" role="alert" hidden></p>
 
               <button class="btn-start" id="editor-submit" type="submit">
-                <span id="editor-submit-label">Save timer permanently</span>
-                <span class="btn-start__icon" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" fill="none"><path d="M4 10h11m0 0-4.5-4.5M15 10l-4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </span>
+                <span id="editor-submit-label">Save timer</span>
               </button>
             </form>
 
             <div class="admin-tools">
-              <h3 class="admin-tools__title">Site defaults & tools</h3>
+              <h3 class="admin-tools__title">Settings</h3>
               <label class="admin-check">
                 <input id="setting-sound" type="checkbox">
-                <span>Completion chime on by default</span>
+                <span>Chime on by default</span>
               </label>
 
               <div class="admin-tools__actions">
-                <button class="admin-btn" id="import-local-btn" type="button">Import from this browser</button>
+                <button class="admin-btn" id="import-local-btn" type="button">Import from browser</button>
                 <button class="admin-btn" id="clear-finished-btn" type="button">Clear finished</button>
               </div>
-              <p class="admin-hint">“Import from this browser” copies timers saved in this browser’s local storage into permanent site data.</p>
+              <p class="admin-hint">Copies timers from this browser’s local storage into site data.</p>
             </div>
           </div>
 
@@ -165,14 +150,14 @@
           <div class="admin-card admin-list-card">
             <div class="admin-card__head">
               <div>
-                <h2 class="admin-card__title">Published timers</h2>
+                <h2 class="admin-card__title">Published</h2>
                 <p class="admin-meta" id="timers-summary">Loading…</p>
               </div>
               <button class="text-btn" id="refresh-btn" type="button">Refresh</button>
             </div>
 
             <div class="admin-list" id="admin-timers-list"></div>
-            <p class="admin-empty" id="admin-empty" hidden>No timers published yet. Add one on the left or import from this browser.</p>
+            <p class="admin-empty" id="admin-empty" hidden>No timers published yet.</p>
           </div>
         </div>
       </section>
